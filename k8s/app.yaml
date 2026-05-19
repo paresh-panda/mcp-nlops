@@ -1,0 +1,55 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: nlops-app
+  namespace: nlops
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: nlops-app
+  template:
+    metadata:
+      labels:
+        app: nlops-app
+    spec:
+      nodeSelector:
+        node-role.kubernetes.io/control-plane: ""
+      tolerations:
+        - key: node-role.kubernetes.io/control-plane
+          operator: Exists
+          effect: NoSchedule
+      containers:
+        - name: nlops-app
+          image: mcp-nlops:dev
+          imagePullPolicy: Never
+          command: ["uvicorn", "app:app", "--host", "0.0.0.0", "--port", "8765"]
+          ports:
+            - containerPort: 8765
+          env:
+            - name: MCP_SERVER_URL
+              value: "http://mcp-server.nlops.svc.cluster.local:8001/sse"
+            - name: OLLAMA_URL
+              value: "http://ollama.nlops.svc.cluster.local:11434"
+            - name: OLLAMA_MODEL
+              value: "llama3.1"
+          readinessProbe:
+            httpGet:
+              path: /api/health
+              port: 8765
+            initialDelaySeconds: 8
+            periodSeconds: 15
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: nlops-app
+  namespace: nlops
+spec:
+  selector:
+    app: nlops-app
+  ports:
+    - port: 8765
+      targetPort: 8765
+      nodePort: 30765
+  type: NodePort
